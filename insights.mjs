@@ -1,12 +1,13 @@
-import {liveData,cache} from './lib/live-data.mjs?v=20261127-validity';
-import {prefixData,initTeamPrefixes,readPrefixes,teamInSelectedRegion} from './lib/team-prefix-ui.mjs?v=20261127-insights';
-import {setCaseCatalog,refreshCaseDisplays} from './lib/case-display.mjs?v=20261125-case-display';
-import {rankTeams} from './lib/analytics.mjs?v=20261127-validity';
-import {submissionRecords,beijingDay,dayStatistics} from './lib/submissions.mjs?v=20261127-validity';
-import {resolveTbestOwners,validTime} from './lib/scoring.mjs?v=20261127-validity';
+import {sameDataRevision,acceptHeartbeat} from './lib/display-data.mjs?v=20261203-smooth';
+import {liveData,cache} from './lib/live-data.mjs?v=20261203-smooth';
+import {prefixData,initTeamPrefixes,readPrefixes,teamInSelectedRegion} from './lib/team-prefix-ui.mjs?v=20261203-smooth';
+import {setCaseCatalog,refreshCaseDisplays} from './lib/case-display.mjs?v=20261203-smooth';
+import {rankTeams} from './lib/analytics.mjs?v=20261203-smooth';
+import {submissionRecords,beijingDay,dayStatistics} from './lib/submissions.mjs?v=20261203-smooth';
+import {resolveTbestOwners,validTime} from './lib/scoring.mjs?v=20261203-smooth';
 import {referenceNotice} from './lib/case-evolution.mjs?v=20261127-validity';
 import {rosterSource,defaultMembership} from './lib/default-regions.mjs?v=20261127-insights';
-import {comparisonWindows,rangeFor,asOf,teamTimeline,timelineInRange,changeAt,sampleTimeline,buildCaseReport,regionReport,drawdownReport,observationTimes,replayRanking,leaderReport,archiveReport} from './lib/competition-insights.mjs?v=20261127-insights';
+import {comparisonWindows,rangeFor,asOf,teamTimeline,timelineInRange,changeAt,sampleTimeline,buildCaseReport,regionReport,drawdownReport,observationTimes,replayRanking,leaderReport,archiveReport} from './lib/competition-insights.mjs?v=20261203-smooth';
 import {icon,installIcons} from './lib/icons.mjs';
 
 const $=selector=>document.querySelector(selector),esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -202,7 +203,7 @@ $('#close-insight-dialog').addEventListener('click',()=>$('#insight-dialog').clo
 $('#theme').addEventListener('click',()=>{const theme=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=theme;cache.set('theme',theme)});
 window.addEventListener('hashchange',()=>{const view=location.hash.slice(1);if(Object.hasOwn(views,view)&&view!==state.view)navigate(view)});
 function updateData(){data=prefixData(rawData);setCaseCatalog(data?.testcaseIds)}
-async function refresh(force=false){if(busy||!client)return;busy=true;$('#refresh').disabled=true;try{const next=await client.read({force});if(!rawData||Date.parse(next.capturedAt)>Date.parse(rawData.capturedAt)){rawData=next;updateData();if(document.activeElement?.matches('input,select')||$('#insight-dialog').open||playTimer){delayedRender=true;renderNotice()}else render()}else{rawData=next;data.connection=next.connection;renderNotice()}}catch(error){$('#screen-notice').textContent='更新失败，保留最后有效数据；稍后自动重试。'+error.message;$('#screen-notice').classList.add('warning')}finally{busy=false;$('#refresh').disabled=false}}
+async function refresh(force=false){if(busy||!client)return;busy=true;$('#refresh').disabled=true;try{const next=await client.read({force});if(sameDataRevision(rawData,next)){rawData=acceptHeartbeat(rawData,next);data=acceptHeartbeat(data,next);renderNotice()}else if(!rawData||Date.parse(next.capturedAt)>Date.parse(rawData.capturedAt)){rawData=next;updateData();if(document.activeElement?.matches('input,select')||$('#insight-dialog').open||playTimer){delayedRender=true;renderNotice()}else render()}else{rawData=next;data.connection=next.connection;renderNotice()}}catch(error){$('#screen-notice').textContent='更新失败，保留最后有效数据；稍后自动重试。'+error.message;$('#screen-notice').classList.add('warning')}finally{busy=false;$('#refresh').disabled=false}}
 $('#refresh').addEventListener('click',()=>refresh(true));
 document.addEventListener('focusout',()=>{if(delayedRender&&!$('#insight-dialog').open&&!playTimer){delayedRender=false;queueMicrotask(render)}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPlayback();else refresh()});

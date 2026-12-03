@@ -1,13 +1,14 @@
-import {invalidatedResultNote} from './lib/result-validity.mjs?v=20261127-validity';
-import {manualSubmissionNote} from './lib/manual-submissions.mjs?v=20261126-owner';
-import {setCaseCatalog} from './lib/case-display.mjs?v=20261125-case-display';
-import {liveData} from './lib/live-data.mjs?v=20261127-validity';
+import {sameDataRevision,acceptHeartbeat} from './lib/display-data.mjs?v=20261203-smooth';
+import {invalidatedResultNote} from './lib/result-validity.mjs?v=20261203-smooth';
+import {manualSubmissionNote} from './lib/manual-submissions.mjs?v=20261203-smooth';
+import {setCaseCatalog} from './lib/case-display.mjs?v=20261203-smooth';
+import {liveData} from './lib/live-data.mjs?v=20261203-smooth';
 import {referenceNotice} from './lib/case-evolution.mjs?v=20261127-validity';
-import {prefixData,initTeamPrefixes,teamInSelectedRegion} from './lib/team-prefix-ui.mjs?v=20261127-insights';
+import {prefixData,initTeamPrefixes,teamInSelectedRegion} from './lib/team-prefix-ui.mjs?v=20261203-smooth';
 import {installIcons} from './lib/icons.mjs';
 installIcons();
-import {pointScore,totalScore,validTime} from './lib/scoring.mjs?v=20261124-cases';
-import {submissionRecords,filterSubmissions,beijingInputTime,beijingDay,dayStatistics,hourStatistics,statusGroup} from './lib/submissions.mjs?v=20261127-validity';
+import {pointScore,totalScore,validTime} from './lib/scoring.mjs?v=20261203-smooth';
+import {submissionRecords,filterSubmissions,beijingInputTime,beijingDay,dayStatistics,hourStatistics,statusGroup} from './lib/submissions.mjs?v=20261203-smooth';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>Number.isFinite(n)?n.toFixed(2):'—';
 const date=t=>t&&Number.isFinite(Date.parse(t))?new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(new Date(t)):'未记录';
@@ -81,7 +82,7 @@ async function refresh(manual=false){
   let candidate,error;if(feed)try{candidate=await feed.read({force:manual})}catch(e){error=e}
   if(!candidate)throw error;
   refreshFailed=candidate.connection?.mode==='backup';
-  if(!data||Date.parse(candidate.capturedAt)>Date.parse(data.capturedAt)){data=candidate;render()}else{data.connection=candidate.connection;freshness()}
+  if(sameDataRevision(data,candidate)){data=acceptHeartbeat(data,candidate);freshness()}else if(!data||Date.parse(candidate.capturedAt)>Date.parse(data.capturedAt)){data=candidate;render()}else{data.connection=candidate.connection;freshness()}
   if(manual)toast(refreshFailed?'云端暂不可用，显示最后有效数据':'已检查最新提交记录');
  }catch{refreshFailed=true;if(data)freshness();else{$('#screen-notice').textContent='暂时无法读取共享数据，请稍后重试。';$('#screen-notice').classList.add('warning')}if(manual)toast('同步失败，保留原有记录')}
  finally{busy=false;lastCheck=Date.now();$('#refresh').disabled=false}

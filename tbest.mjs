@@ -1,7 +1,8 @@
-import {setCaseCatalog,selectedCaseIndices} from './lib/case-display.mjs?v=20261125-case-display';
-import {prefixData,initTeamPrefixes} from './lib/team-prefix-ui.mjs?v=20261127-insights';
-import {tbestReport,referenceImpact,tbestChangeText} from './lib/tbest-analysis.mjs?v=20261127-validity';
-import {liveData,cache} from './lib/live-data.mjs?v=20261127-validity';
+import {sameDataRevision,acceptHeartbeat} from './lib/display-data.mjs?v=20261203-smooth';
+import {setCaseCatalog,selectedCaseIndices} from './lib/case-display.mjs?v=20261203-smooth';
+import {prefixData,initTeamPrefixes} from './lib/team-prefix-ui.mjs?v=20261203-smooth';
+import {tbestReport,referenceImpact,tbestChangeText} from './lib/tbest-analysis.mjs?v=20261203-smooth';
+import {liveData,cache} from './lib/live-data.mjs?v=20261203-smooth';
 import {installIcons} from './lib/icons.mjs';
 import {referenceNotice} from './lib/case-evolution.mjs?v=20261127-validity';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -67,11 +68,14 @@ function render(){setCaseCatalog(data?.testcaseIds);
  if(signature!==teamSignature){teamSignature=signature;$('#impact-team').innerHTML=[...data.teams].sort((a,b)=>a.name.localeCompare(b.name,'zh-CN')).map(t=>`<option value="${esc(t.id)}">${esc(t.name)}${t.archived?'（已离榜）':''}</option>`).join('')}
  if(!data.teams.some(t=>t.id===impactTeamId))impactTeamId=cache.get('pinned-teams',[]).find(id=>data.teams.some(t=>t.id===id))??data.teams[0].id;$('#impact-team').value=impactTeamId;
  renderMetrics();renderChart();renderCases();renderEvents();
+ freshness();
+}
+function freshness(){
  $('#screen-notice').textContent=`最新快照 ${date(data.capturedAt)} · TBest 记录始于 ${date(report.history[0]?.at)} · 每 15 秒检查。仅反映已观察到的官方基准变化。${referenceNotice(data)}`;
  connectionNotice();const stale=data.connection?.mode==='backup'||Date.now()-Date.parse(data.capturedAt)>90000;$('#screen-notice').classList.toggle('warning',stale);if(stale)$('#screen-notice').textContent+=' 数据已过期，正在重试。';
 }
 function connectionNotice(){if(data?.connection?.mode==='backup'){$('#screen-notice').classList.add('warning');$('#screen-notice').textContent='实时连接未成功：'+data.connection.message+'。显示已保存数据 '+date(data.capturedAt)+'，稍后自动重试。'}}
-async function refresh(force=false){if(busy||!client)return;busy=true;$('#refresh').disabled=true;try{const next=await client.read({force:force===true});if(!data||Date.parse(next.capturedAt)>Date.parse(data.capturedAt)){data=next;render()}else{data.connection=next.connection;render()}}catch{$('#screen-notice').textContent='同步失败，保留最后有效数据；稍后自动重试。';$('#screen-notice').classList.add('warning')}finally{busy=false;$('#refresh').disabled=false}}
+async function refresh(force=false){if(busy||!client)return;busy=true;$('#refresh').disabled=true;try{const next=await client.read({force:force===true});if(sameDataRevision(data,next)){data=acceptHeartbeat(data,next);freshness()}else if(!data||Date.parse(next.capturedAt)>Date.parse(data.capturedAt)){data=next;render()}else{data.connection=next.connection;freshness()}}catch{$('#screen-notice').textContent='同步失败，保留最后有效数据；稍后自动重试。';$('#screen-notice').classList.add('warning')}finally{busy=false;$('#refresh').disabled=false}}
 function selectAt(at,key=null){selectedAt=at;selectedEventKey=key;renderChart();renderEvents()}
 $('#range').addEventListener('change',()=>{page=1;selectedAt=null;render()});$('#refresh').addEventListener('click',()=>refresh(true));
 for(const id of ['chart-case','chart-mode'])$('#'+id).addEventListener('change',renderChart);

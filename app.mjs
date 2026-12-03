@@ -1,12 +1,13 @@
-import {setCaseCatalog} from './lib/case-display.mjs?v=20261125-case-display';
-import {liveData} from './lib/live-data.mjs?v=20261127-validity';
+import {sameDataRevision,acceptHeartbeat} from './lib/display-data.mjs?v=20261203-smooth';
+import {setCaseCatalog} from './lib/case-display.mjs?v=20261203-smooth';
+import {liveData} from './lib/live-data.mjs?v=20261203-smooth';
 import {referenceNotice,incompleteStatus} from './lib/case-evolution.mjs?v=20261127-validity';
-import {prefixData,initTeamPrefixes,teamInSelectedRegion} from './lib/team-prefix-ui.mjs?v=20261127-insights';
+import {prefixData,initTeamPrefixes,teamInSelectedRegion} from './lib/team-prefix-ui.mjs?v=20261203-smooth';
 import {installIcons} from './lib/icons.mjs';
 installIcons();
-import {pointScore,validTime,resolveTbestOwners} from './lib/scoring.mjs?v=20261127-validity';
-import {initAnalysis} from './lib/analysis-ui.mjs?v=20261127-insights';
-import {rankTeams,rankingExport,compareRankingRows,referenceRelation} from './lib/analytics.mjs?v=20261127-validity';
+import {pointScore,validTime,resolveTbestOwners} from './lib/scoring.mjs?v=20261203-smooth';
+import {initAnalysis} from './lib/analysis-ui.mjs?v=20261203-smooth';
+import {rankTeams,rankingExport,compareRankingRows,referenceRelation} from './lib/analytics.mjs?v=20261203-smooth';
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const storage={get(k,f){try{return JSON.parse(localStorage.getItem('cann-monitor:'+k))??f}catch{return f}},set(k,v){try{localStorage.setItem('cann-monitor:'+k,JSON.stringify(v))}catch{}}};
 let data=null,view='history',paused=false,busy=false,query='',onlyFavorites=false,sortKey='score',ascending=false,selectedTeam=null,selectedChartAt=null,toastTimer;
@@ -79,7 +80,7 @@ async function refresh(manual=false){
   if(cloudFeed){try{next=await cloudFeed.read({force:manual});cloudStatus=next.connection?.mode==='backup'?{...next.collector,lastError:'实时连接暂未成功：'+next.connection.message+'；当前显示已保存数据，稍后自动重试'}:next.collector}catch(e){error=e;cloudStatus={...(cloudStatus??{}),lastError:e.message??'云端数据同步失败'}}}
   if(!next)throw error;
   const newer=!previousAt||Date.parse(next.capturedAt)>Date.parse(previousAt);
-  if(!data||newer){data=next;render()}else{data.connection=next.connection;freshness()}
+  if(sameDataRevision(data,next)){data=acceptHeartbeat(data,next);freshness();$('#stat-snapshots').textContent=data.snapshotCount??'—'}else if(!data||newer){data=next;render()}else{data.connection=next.connection;freshness()}
   if(manual)toast(next.connection?.mode==='backup'?`实时连接未成功，显示备用快照 ${date(data.capturedAt)}`:newer?`已更新到 ${date(data.capturedAt)} 的快照`:'实时连接正常，暂无更新的快照');
  }catch(e){$('#notice').classList.add('warning');$('#notice').textContent=data?'同步失败，保留上次有效数据。请检查网络或稍后重试。':'暂时无法读取数据。首次采集可能尚未完成，请稍后刷新或查看采集状态。';if(manual)toast('同步失败，请稍后重试')}
  finally{busy=false;$('#refresh').disabled=false;$('#refresh').textContent='↻ 读取最新快照'}

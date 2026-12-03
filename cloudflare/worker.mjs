@@ -73,7 +73,7 @@ export default {
    if(url.pathname==='/api/events'){
     const after=Number(url.searchParams.get('after')??0),through=Number(url.searchParams.get('through')??Number.MAX_SAFE_INTEGER);
     if(!Number.isSafeInteger(after)||after<0||!Number.isSafeInteger(through)||through<after)return reply({error:'Invalid cursor'},400);
-    const {results}=await env.DB.prepare('SELECT seq,poll_count,payload FROM monitor_events WHERE seq>? AND seq<=? ORDER BY seq LIMIT 30').bind(after,through).all();
+    const {results}=await env.DB.prepare('SELECT seq,poll_count,payload FROM monitor_events WHERE seq>? AND seq<=? ORDER BY seq LIMIT 100').bind(after,through).all();
     return new Response('{"events":['+results.map(row=>`{"seq":${row.seq},"pollCount":${row.poll_count},"patch":${row.payload}}`).join(',')+']}',{headers});
    }
    if(url.pathname==='/api/gaps'){const {results}=await env.DB.prepare('SELECT at,kind,duration_seconds,message FROM monitor_gaps ORDER BY id DESC LIMIT 100').all();return reply({gaps:results})}

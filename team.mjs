@@ -1,12 +1,13 @@
-import {invalidatedResultNote} from './lib/result-validity.mjs?v=20261127-validity';
-import {setCaseCatalog} from './lib/case-display.mjs?v=20261125-case-display';
-import {prefixData,initTeamPrefixes} from './lib/team-prefix-ui.mjs?v=20261127-insights';
-import {initSubmissionAnalysis} from './lib/team-analysis-ui.mjs?v=20261127-validity';
+import {sameDataRevision,acceptHeartbeat} from './lib/display-data.mjs?v=20261203-smooth';
+import {invalidatedResultNote} from './lib/result-validity.mjs?v=20261203-smooth';
+import {setCaseCatalog} from './lib/case-display.mjs?v=20261203-smooth';
+import {prefixData,initTeamPrefixes} from './lib/team-prefix-ui.mjs?v=20261203-smooth';
+import {initSubmissionAnalysis} from './lib/team-analysis-ui.mjs?v=20261203-smooth';
 import {installIcons} from './lib/icons.mjs';
-import {buildTeamReport} from './lib/team-report.mjs?v=20261127-validity';
-import {filterSubmissions,beijingDay,statusGroup} from './lib/submissions.mjs?v=20261127-validity';
-import {pointScore,validTime} from './lib/scoring.mjs?v=20261124-cases';
-import {liveData,cache} from './lib/live-data.mjs?v=20261127-validity';
+import {buildTeamReport} from './lib/team-report.mjs?v=20261203-smooth';
+import {filterSubmissions,beijingDay,statusGroup} from './lib/submissions.mjs?v=20261203-smooth';
+import {pointScore,validTime} from './lib/scoring.mjs?v=20261203-smooth';
+import {liveData,cache} from './lib/live-data.mjs?v=20261203-smooth';
 import {referenceNotice} from './lib/case-evolution.mjs?v=20261127-validity';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>Number.isFinite(n)?n.toFixed(2):'—',date=t=>t&&Number.isFinite(Date.parse(t))?new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(new Date(t)):'未记录',time=t=>validTime(t)?t>=1000?(t/1000).toFixed(2)+' ms':t.toFixed(2)+' μs':'—';
@@ -25,12 +26,14 @@ function render(){setCaseCatalog(data?.testcaseIds);if(!data?.teams?.length)retu
  const sourceLabel=s=>`<div class="case-source-entry">${s.key?`<button class="quiet-button mono submission-id-button" data-analyze="${esc(s.key)}">${esc(s.submissionId||'无 ID · 旧快照')}</button>`:`<span class="mono">${esc(s.submissionId||'无 ID · 旧快照')}</span>`}<small>${s.submittedAt?'提交 '+date(s.submittedAt):'首次采集 '+date(s.observedAt)}${s.submitter?' · '+esc(s.submitter):''}${s.submissionId&&!s.currentMatches?' · 历史评测结果，当前向量已变化':''}</small></div>`;
  $('#case-source-body').innerHTML=report.caseSources.map(p=>{const known=p.sources.filter(s=>s.submissionId),sources=known.length?known:p.sources.slice(0,1);return `<tr><th>点 ${p.index+1}</th><td class="numeric mono green">${time(p.time)}</td><td class="case-source-cell">${sources.length?sourceLabel(sources[0])+(sources.length>1?`<details><summary>另 ${sources.length-1} 份提交并列最优</summary>${sources.slice(1).map(sourceLabel).join('')}</details>`:''):`<span class="muted">${validTime(p.time)?'未保留可核对的来源':'暂无有效结果'}</span>`}</td></tr>`}).join('');
  $('#recent-body').innerHTML=filterSubmissions(report.records).slice(0,12).map(r=>`<tr><td class="mono">${date(r.eventAt)}${r.timeBasis!=='submitted'?'<small>首次采集时间</small>':''}</td><td>${esc(r.submitter??'未记录')}</td><td><span class="status ${statusClass(r.status)}">${esc(r.status??'未记录')}</span></td><td class="numeric mono blue">${fmt(r.score)}</td><td class="record-id" title="${esc(r.submissionId)}"><button class="quiet-button mono submission-id-button" data-analyze="${esc(r.key)}" title="分析此提交测试点">${esc(r.submissionId||'无 ID · 旧快照')}</button></td></tr>`).join('');
- $('#team-all-records').href='./submissions.html?team='+encodeURIComponent(teamId);$('#screen-notice').textContent=`快照 ${date(data.capturedAt)} · 全部重算统一使用当前官方 TBest · 页面每 15 秒检查新数据。${referenceNotice(data)}`;
- connectionNotice();const stale=data.connection?.mode==='backup'||Date.now()-Date.parse(data.capturedAt)>90000;$('#screen-notice').classList.toggle('warning',stale);if(stale)$('#screen-notice').textContent+=' 当前数据已过期，正在重试。';
+ $('#team-all-records').href='./submissions.html?team='+encodeURIComponent(teamId);freshness();
  submissionAnalysis.render();
 }
+function freshness(){$('#screen-notice').textContent=`快照 ${date(data.capturedAt)} · 全部重算统一使用当前官方 TBest · 页面每 15 秒检查新数据。${referenceNotice(data)}`;
+ connectionNotice();const stale=data.connection?.mode==='backup'||Date.now()-Date.parse(data.capturedAt)>90000;$('#screen-notice').classList.toggle('warning',stale);if(stale)$('#screen-notice').textContent+=' 当前数据已过期，正在重试。';
+}
 function connectionNotice(){if(data?.connection?.mode==='backup'){$('#screen-notice').classList.add('warning');$('#screen-notice').textContent='实时连接未成功：'+data.connection.message+'。显示已保存数据 '+date(data.capturedAt)+'，稍后自动重试。'}}
-async function refresh(force=false){if(busy||!client)return;busy=true;$('#refresh').disabled=true;try{const next=await client.read({force:force===true});if(!data||Date.parse(next.capturedAt)>Date.parse(data.capturedAt)){data=next;render()}else{data.connection=next.connection;render()}}catch{$('#screen-notice').textContent='同步失败，保留最后有效战报，稍后自动重试。';$('#screen-notice').classList.add('warning')}finally{busy=false;$('#refresh').disabled=false}}
+async function refresh(force=false){if(busy||!client)return;busy=true;$('#refresh').disabled=true;try{const next=await client.read({force:force===true});if(sameDataRevision(data,next)){data=acceptHeartbeat(data,next);freshness()}else if(!data||Date.parse(next.capturedAt)>Date.parse(data.capturedAt)){data=next;render()}else{data.connection=next.connection;freshness()}}catch{$('#screen-notice').textContent='同步失败，保留最后有效战报，稍后自动重试。';$('#screen-notice').classList.add('warning')}finally{busy=false;$('#refresh').disabled=false}}
 $('#report-team').addEventListener('change',e=>{teamId=e.target.value;rivalId='';submissionAnalysis.reset();render()});$('#report-rival').addEventListener('change',e=>{rivalId=e.target.value;render()});$('#refresh').addEventListener('click',()=>refresh(true));$('#close-trend').addEventListener('click',()=>$('#trend-dialog').close());
 $('#report-trend').addEventListener('click',e=>{const point=e.target.closest('[data-trend]');if(point)showTrend(Number(point.dataset.trend));else if(e.target.closest('#open-trend'))showTrend(Number($('#trend-select').value))});$('#report-trend').addEventListener('keydown',e=>{const point=e.target.closest('[data-trend]');if(point&&(e.key==='Enter'||e.key===' ')){e.preventDefault();showTrend(Number(point.dataset.trend))}});
 $('#theme').addEventListener('click',()=>{const theme=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=theme;try{localStorage.setItem('cann-monitor:theme',theme)}catch{}});
