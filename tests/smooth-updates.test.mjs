@@ -41,6 +41,19 @@ test('background startup displays the website snapshot before contacting the liv
  assert.equal(client.cached.capturedAt,seed.capturedAt);assert.equal(client.cached.connection.mode,'backup');assert.equal(client.cached.displayRevision,seed.dataRevision);assert.deepEqual(requests,['./data/latest.json']);
 });
 
+test('an expired worker reply cannot advance the acknowledged UI revision or prevent the next full snapshot',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const d=prepareDisplayData(snapshot()),changed={...d,dataRevision:'revision:2'},messages=[];
+ const worker={postMessage(message){messages.push(message);if(message.action==='init')queueMicrotask(()=>this.onmessage({data:{id:message.id,snapshot:d}}))},terminate(){}};
+ const client=await workerLiveData({workerFactory:()=>worker});
+ try{
+  const pending=client.read(),rejected=assert.rejects(pending,/同步超时/);t.mock.timers.tick(120001);await rejected;
+  worker.onmessage({data:{id:messages.at(-1).id,snapshot:changed}});assert.equal(client.cached.dataRevision,d.dataRevision);
+  const retry=client.read();assert.equal(messages.at(-1).options.knownRevision,d.dataRevision);
+  worker.onmessage({data:{id:messages.at(-1).id,snapshot:changed}});assert.equal((await retry).dataRevision,changed.dataRevision);
+ }finally{client.close();t.mock.timers.reset()}
+});
+
 test('background refresh returns new data before a slow persistence operation finishes',async()=>{
  const merged=snapshot(),endpoint='https://cache.workers.dev';let finishSave,started=false,finished=false;
  const saveGate=new Promise(resolve=>finishSave=resolve),state={endpoint,cursor:1,pollCount:1,merged,source:sourceFromState(merged)};
